@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>هرم سداسي الطبقات - قاعدة دوارة</title>
+    <style>
+        body { margin: 0; overflow: hidden; direction: ltr; background: #e8ecf1; }
+        #info {
+            position: absolute; top: 8px; right: 8px; color: #222;
+            background: rgba(255,255,255,0.85); padding: 3px 10px;
+            border-radius: 12px; font-family: Arial, sans-serif;
+            pointer-events: none; z-index: 10; font-size: 12px; backdrop-filter: blur(4px);
+        }
+        .control-panel {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            background: rgba(255,255,255,0.9); backdrop-filter: blur(10px); color: #222;
+            padding: 12px 20px; border-radius: 20px; font-family: Arial, sans-serif;
+            display: flex; gap: 14px; z-index: 20;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.15); border: 1px solid rgba(0,0,0,0.08);
+        }
+        button {
+            background: linear-gradient(135deg, #ff8c00, #e66700); border: none; color: white;
+            padding: 10px 22px; border-radius: 25px; cursor: pointer; font-weight: bold;
+            font-size: 14px; letter-spacing: 0.5px; box-shadow: 0 2px 8px rgba(255,136,0,0.5);
+            transition: all 0.2s; text-transform: uppercase;
+        }
+        button:hover { transform: scale(1.05); box-shadow: 0 4px 12px rgba(255,136,0,0.7); }
+        button:active { background: #e66700; transform: scale(0.95); }
+        button:disabled { background: #aaa; box-shadow: none; cursor: not-allowed; transform: none; }
+    </style>
+</head>
+<body>
+    <div id="info">🏛️ هرم سداسي الطبقات - قاعدة دوارة</div>
+    <div class="control-panel">
+        <button id="openAll">فتح (180°)</button>
+        <button id="closeAll">إغلاق</button>
+    </div>
+
+    <script type="importmap">
+        { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+
+        // ---------- الصوت ----------
+        let audioCtx = null;
+        function initAudio() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+        function playMechanicalSound(type = 'start') {
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            if (type === 'start') {
+                osc.frequency.setValueAtTime(800, now);
+                osc.frequency.exponentialRampToValueAtTime(200, now + 0.1);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+                osc.start(now); osc.stop(now + 0.15);
+            } else {
+                osc.frequency.setValueAtTime(600, now);
+                osc.frequency.exponentialRampToValueAtTime(300, now + 0.08);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+                osc.start(now); osc.stop(now + 0.12);
+            }
+        }
+
+        // ---------- المشهد ----------
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xe8ecf1);
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        document.body.appendChild(renderer.domElement);
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true; controls.dampingFactor = 0.08; controls.zoomSpeed = 0.8;
+
+        scene.add(new THREE.AmbientLight(0x8899aa, 1.8));
+        const sun = new THREE.DirectionalLight(0xfff5e6, 3.0);
+        sun.position.set(6, 14, 8); sun.castShadow = true;
+        sun.shadow.mapSize.width = 1024; sun.shadow.mapSize.height = 1024;
+        sun.shadow.camera.near = 0.5; sun.shadow.camera.far = 50;
+        scene.add(sun);
+        scene.add(new THREE.DirectionalLight(0xaaccff, 1.2).position.set(-4, 2, -6));
+
+        const totalH = 8, baseS = 6, baseR = baseS / Math.sqrt(2);
+        function layerParams(y) {
+            const yB = y, yT = y + 1;
+            const rB = baseR * (totalH - yB) / totalH;
+            const rT = baseR * (totalH - yT) / totalH;
+            return { yB, yT, rB, rT, avgW: ((rB + rT) / 2) * Math.sqrt(2) };
+        }
+        const L1 = layerParams(0), L2 = layerParams(1), L3 = layerParams(2), L4 = layerParams(3);
+        const L5 = layerParams(4); const L6 = layerParams(5);
+
+        function getLayerColor(index) {
+            const hue = 0.65 - index * 0.09;
+            return new THREE.Color().setHSL(hue, 0.75, 0.55);
+        }
+
+        // ---------- نسيج النص ----------
+        const canvas = document.createElement('canvas');
+        canvas.width = 1024;
+        canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#1a2a40';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        const text = 'صفحة فكرة وتطبيق ذكي';
+        const x = canvas.width / 2;
+        const y = canvas.height / 2;
+        ctx.font = 'bold 70px Arial, "Noto Naskh Arabic", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.direction = 'rtl';
+        ctx.fillStyle = '#ffcc00';
+        ctx.fillText(text, x, y);
+        const baseTexture = new THREE.CanvasTexture(canvas);
+        baseTexture.wrapS = THREE.RepeatWrapping;
+        baseTexture.wrapT = THREE.RepeatWrapping;
+        baseTexture.repeat.set(4, 1);
+        baseTexture.colorSpace = THREE.SRGBColorSpace;
+
+        // ---------- مجموعة القاعدة (للتدوير التلقائي) ----------
+        const baseGroup = new THREE.Group();
+        baseGroup.position.set(0, 0, 0);
+        scene.add(baseGroup);
+
+        // ---------- القاعدة ----------
+        const baseGeo = new THREE.CylinderGeometry(L1.rT, L1.rB, 1, 4);
+        const sideMaterial = new THREE.MeshBasicMaterial({ map: baseTexture, side: THREE.DoubleSide });
+        const topMaterial = new THREE.MeshStandardMaterial({ color: getLayerColor(0), roughness: 0.35, metalness: 0.3, side: THREE.DoubleSide });
+        const bottomMaterial = new THREE.MeshStandardMaterial({ color: getLayerColor(0), roughness: 0.35, metalness: 0.3, side: THREE.DoubleSide });
+        const baseMats = [sideMaterial, topMaterial, bottomMaterial];
+        const base = new THREE.Mesh(baseGeo, baseMats);
+        base.position.y = 0.5;
+        base.castShadow = true;
+        base.receiveShadow = true;
+        baseGroup.add(base);
+
+        // ---------- باقي الطبقات ----------
+        const topGroup = new THREE.Group(); topGroup.position.y = 2.5; scene.add(topGroup);
+        const topGeo = new THREE.CylinderGeometry(L3.rT, L3.rB, 1, 4);
+        const topMat = new THREE.MeshStandardMaterial({ color: getLayerColor(2), roughness: 0.3, metalness: 0.3, side: THREE.DoubleSide });
+        const topMesh = new THREE.Mesh(topGeo, topMat); topMesh.castShadow = topMesh.receiveShadow = true;
+        topGroup.add(topMesh);
+        topGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(topGeo), new THREE.LineBasicMaterial({ color: 0x334455 })));
+
+        const layer5Group = new THREE.Group(); layer5Group.position.set(0, 4.5, 0); scene.add(layer5Group);
+        const layer5Geo = new THREE.CylinderGeometry(L5.rT, L5.rB, 1, 4);
+        const layer5Mat = new THREE.MeshStandardMaterial({ color: getLayerColor(4), roughness: 0.3, metalness: 0.3, side: THREE.DoubleSide });
+        const layer5Mesh = new THREE.Mesh(layer5Geo, layer5Mat); layer5Mesh.castShadow = layer5Mesh.receiveShadow = true;
+        layer5Group.add(layer5Mesh);
+        layer5Group.add(new THREE.LineSegments(new THREE.EdgesGeometry(layer5Geo), new THREE.LineBasicMaterial({ color: 0x334455 })));
+
+        const layer6Group = new THREE.Group();
+        const cornerX = L6.rT;
+        layer6Group.position.set(cornerX, 5.5, 0); scene.add(layer6Group);
+        const layer6Geo = new THREE.CylinderGeometry(L6.rT, L6.rB, 1, 4);
+        const layer6Mat = new THREE.MeshStandardMaterial({ color: getLayerColor(5), roughness: 0.3, metalness: 0.35, side: THREE.DoubleSide });
+        const layer6Mesh = new THREE.Mesh(layer6Geo, layer6Mat); layer6Mesh.position.set(-cornerX, 0, 0);
+        layer6Mesh.castShadow = layer6Mesh.receiveShadow = true; layer6Group.add(layer6Mesh);
+        const layer6Edges = new THREE.LineSegments(new THREE.EdgesGeometry(layer6Geo), new THREE.LineBasicMaterial({ color: 0x334455 }));
+        layer6Edges.position.copy(layer6Mesh.position); layer6Group.add(layer6Edges);
+
+        const apexHeight = totalH - L6.yT;
+        const apexContainer = new THREE.Group(); apexContainer.position.set(-cornerX, 0.5, 0); layer6Group.add(apexContainer);
+        const apexPivot = new THREE.Group(); apexPivot.position.set(-cornerX, 0, 0); apexContainer.add(apexPivot);
+        const apexGeo = new THREE.CylinderGeometry(0, L6.rT, apexHeight, 4);
+        const apexMat = new THREE.MeshStandardMaterial({ color: getLayerColor(6), roughness: 0.2, metalness: 0.5, side: THREE.DoubleSide });
+        const apexMesh = new THREE.Mesh(apexGeo, apexMat); apexMesh.position.set(cornerX, apexHeight/2, 0);
+        apexMesh.castShadow = apexMesh.receiveShadow = true; apexPivot.add(apexMesh);
+        const apexEdges = new THREE.LineSegments(new THREE.EdgesGeometry(apexGeo), new THREE.LineBasicMaterial({ color: 0x334455 }));
+        apexEdges.position.copy(apexMesh.position); apexPivot.add(apexEdges);
+
+        function createMovableLayer(p, color) {
+            const cSize = p.avgW * 0.22, cH = 0.998, cY = (p.yB + p.yT) / 2;
+            const cubeGeo = new THREE.BoxGeometry(cSize, cH, cSize);
+            const mat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.2, metalness: 0.4, side: THREE.DoubleSide });
+            const cube = new THREE.Mesh(cubeGeo, mat); cube.position.set(0, cY, 0);
+            cube.castShadow = cube.receiveShadow = true; scene.add(cube);
+
+            const a = cSize / 2, mT = p.rT / 2, mB = p.rB / 2;
+            const iT = [ new THREE.Vector3( a, p.yT,  a), new THREE.Vector3(-a, p.yT,  a), new THREE.Vector3(-a, p.yT, -a), new THREE.Vector3( a, p.yT, -a) ];
+            const xT = [ new THREE.Vector3( mT, p.yT,  mT), new THREE.Vector3(-mT, p.yT,  mT), new THREE.Vector3(-mT, p.yT, -mT), new THREE.Vector3( mT, p.yT, -mT) ];
+            const cT = [ new THREE.Vector3( p.rT, p.yT,  0), new THREE.Vector3(-p.rT, p.yT,  0), new THREE.Vector3( 0, p.yT,  p.rT), new THREE.Vector3( 0, p.yT, -p.rT) ];
+            const iB = iT.map(v => new THREE.Vector3(v.x, p.yB, v.z));
+            const xB = [ new THREE.Vector3( mB, p.yB,  mB), new THREE.Vector3(-mB, p.yB,  mB), new THREE.Vector3(-mB, p.yB, -mB), new THREE.Vector3( mB, p.yB, -mB) ];
+            const cB = [ new THREE.Vector3( p.rB, p.yB,  0), new THREE.Vector3(-p.rB, p.yB,  0), new THREE.Vector3( 0, p.yB,  p.rB), new THREE.Vector3( 0, p.yB, -p.rB) ];
+            const defs = [ { idx: [0,0,0,3,3], sign: 1 }, { idx: [1,1,1,2,2], sign: 1 }, { idx: [1,1,2,0,0], sign: -1 }, { idx: [2,2,3,3,3], sign: -1 } ];
+            const group = new THREE.Group(); scene.add(group);
+            const pieces = [], origs = [], dirs = [];
+            defs.forEach(d => {
+                const tP = [], bP = [];
+                d.idx.forEach((ri, i) => {
+                    if (i === 0 || i === 4) { tP.push(iT[ri].clone()); bP.push(iB[ri].clone()); }
+                    else if (i === 1 || i === 3) { tP.push(xT[ri].clone()); bP.push(xB[ri].clone()); }
+                    else { tP.push(cT[ri].clone()); bP.push(cB[ri].clone()); }
+                });
+                const center = new THREE.Vector3(0, 0, 0); tP.forEach(v => center.add(v)); center.divideScalar(5);
+                origs.push(center.clone()); dirs.push(new THREE.Vector3(center.x, 0, center.z).normalize());
+                const pg = new THREE.Group(); pg.position.copy(center); group.add(pg); pieces.push(pg);
+                const rT = tP.map(v => v.clone().sub(center)); const rB = bP.map(v => v.clone().sub(center));
+                const geo = new ConvexGeometry([...rT, ...rB]);
+                const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; pg.add(mesh);
+                for (let i = 0; i < 5; i++) {
+                    const j = (i + 1) % 5;
+                    pg.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([rT[i], rT[j]]), new THREE.LineBasicMaterial({ color: 0x334455 })));
+                    pg.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([rB[i], rT[i]]), new THREE.LineBasicMaterial({ color: 0x334455 })));
+                }
+            });
+            return { group, pieces, origs, dirs, defs };
+        }
+
+        const layer2 = createMovableLayer(L2, getLayerColor(1));
+        const layer4 = createMovableLayer(L4, getLayerColor(3));
+
+        const openAllBtn = document.getElementById('openAll');
+        const closeAllBtn = document.getElementById('closeAll');
+        let curR = 0, tarR = 0, curR4 = 0, tarR4 = 0, curA = 0, tarA = 0;
+        let curRot4 = 0, tarRot4 = 0, curTopRot = 0, tarTopRot = 0;
+        let curRot5 = 0, tarRot5 = 0, curRot6 = 0, tarRot6 = 0, curRotApex = 0, tarRotApex = 0;
+        let anim = null, busy = false, movementStarted = false;
+
+        function updPieces() {
+            layer2.pieces.forEach((pg, i) => {
+                pg.position.copy(layer2.origs[i].clone().add(layer2.dirs[i].clone().multiplyScalar(curR)));
+                pg.rotation.y = THREE.MathUtils.degToRad(curA * layer2.defs[i].sign);
+            });
+            layer4.pieces.forEach((pg, i) => {
+                pg.position.copy(layer4.origs[i].clone().add(layer4.dirs[i].clone().multiplyScalar(curR4)));
+            });
+            layer4.group.rotation.y = THREE.MathUtils.degToRad(curRot4);
+            topGroup.rotation.y = THREE.MathUtils.degToRad(curTopRot);
+            layer5Group.rotation.y = THREE.MathUtils.degToRad(curRot5);
+            layer6Group.rotation.y = THREE.MathUtils.degToRad(curRot6);
+            apexPivot.rotation.y = THREE.MathUtils.degToRad(curRotApex);
+        }
+
+        function animStep() {
+            const dR = tarR - curR, dR4 = tarR4 - curR4, dA = tarA - curA;
+            const dRot4 = tarRot4 - curRot4, dTop = tarTopRot - curTopRot;
+            const dRot5 = tarRot5 - curRot5, dRot6 = tarRot6 - curRot6, dApex = tarRotApex - curRotApex;
+            if (Math.abs(dR)<0.005 && Math.abs(dR4)<0.005 && Math.abs(dA)<0.05 && Math.abs(dRot4)<0.05 && Math.abs(dTop)<0.05 && Math.abs(dRot5)<0.05 && Math.abs(dRot6)<0.05 && Math.abs(dApex)<0.05) {
+                curR=tarR; curR4=tarR4; curA=tarA; curRot4=tarRot4; curTopRot=tarTopRot; curRot5=tarRot5; curRot6=tarRot6; curRotApex=tarRotApex;
+                updPieces(); busy=false; openAllBtn.disabled=false; closeAllBtn.disabled=false;
+                if(movementStarted){ playMechanicalSound('end'); movementStarted=false; }
+                anim=null; return;
+            }
+            const sp=0.06;
+            curR+=dR*sp; curR4+=dR4*sp; curA+=dA*sp; curRot4+=dRot4*sp; curTopRot+=dTop*sp; curRot5+=dRot5*sp; curRot6+=dRot6*sp; curRotApex+=dApex*sp;
+            updPieces(); anim=requestAnimationFrame(animStep);
+        }
+
+        function startAnimation(r, r4, a, rot4, top, rot5, rot6, apex) {
+            tarR=r; tarR4=r4; tarA=a; tarRot4=rot4; tarTopRot=top; tarRot5=rot5; tarRot6=rot6; tarRotApex=apex;
+            if(!busy){ initAudio(); busy=true; openAllBtn.disabled=true; closeAllBtn.disabled=true; movementStarted=true; playMechanicalSound('start'); anim=requestAnimationFrame(animStep); }
+        }
+
+        openAllBtn.addEventListener('click', ()=> startAnimation(2.0, Math.min(2.0*0.75,1.5), 0, -45, -45, 45, 180, 180));
+        closeAllBtn.addEventListener('click', ()=> startAnimation(0,0,0,0,0,0,0,0));
+        updPieces();
+
+        const targetPos = new THREE.Vector3(0, 3.5, 0);
+        controls.target.copy(targetPos);
+        function fitCameraToScreen() {
+            const aspect = window.innerWidth / window.innerHeight;
+            const boundingRadius = 7.0;
+            const fovRad = camera.fov * Math.PI / 180;
+            let distance = (aspect < 1) ? (boundingRadius * 1.2) / Math.tan(fovRad / 2) / aspect : (boundingRadius * 1.1) / Math.tan(fovRad / 2);
+            distance = Math.max(8, Math.min(22, distance));
+            const dir = new THREE.Vector3(); dir.subVectors(camera.position, targetPos).normalize();
+            camera.position.copy(targetPos).addScaledVector(dir, distance);
+            camera.lookAt(targetPos); controls.target.copy(targetPos); controls.update();
+        }
+        camera.position.set(5, 5.5, 10); camera.lookAt(targetPos); fitCameraToScreen();
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight); fitCameraToScreen();
+        });
+
+        // ---------- حلقة التحريك الرئيسية ----------
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // تدوير تلقائي بطيء للقاعدة مع النصوص
+            baseGroup.rotation.y += 0.005; // سرعة بطيئة جداً
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>
